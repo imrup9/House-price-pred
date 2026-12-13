@@ -174,6 +174,22 @@ async def health():
     return {"status": "healthy", "model": best_model}
 
 
+@app.get("/api/model-info")
+async def model_info():
+    """Return model metadata for the frontend."""
+    best_model = preprocessing_info.get('best_model', 'Gradient Boosting')
+    return {
+        "model_name": best_model,
+        "reference_year": preprocessing_info.get('reference_year', 2010),
+        "test_r2": preprocessing_info.get('test_r2', 0.8683),
+        "test_mae": preprocessing_info.get('test_mae', 20302),
+        "numeric_features": preprocessing_info.get('numeric_features', []),
+        "categorical_features": preprocessing_info.get('categorical_features', []),
+        "cond_bins": preprocessing_info.get('cond_bins', [0, 3, 5, 7, 10]),
+        "cond_labels": preprocessing_info.get('cond_labels', ['Poor', 'Fair', 'Good', 'Excellent'])
+    }
+
+
 @app.post("/api/predict", response_model=PredictionResponse)
 async def predict(request: PredictionRequest):
     """Make a price prediction."""

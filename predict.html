@@ -543,16 +543,6 @@
               <option value="CBlock">Cinder Block</option>
             </select>
           </div>
-          <div class="field">
-            <label class="field__label" for="cond-category">Overall Condition Category</label>
-            <select class="field__select" id="cond-category" name="cond-category" required>
-              <option value="">Select…</option>
-              <option value="Poor">Poor (1–3)</option>
-              <option value="Fair">Fair (4–5)</option>
-              <option value="Good">Good (6–7)</option>
-              <option value="Excellent">Excellent (8–10)</option>
-            </select>
-          </div>
         </div>
       </div>
 
@@ -598,6 +588,29 @@
 
       // Model endpoint
       const API_ENDPOINT = '/api/predict';
+      const MODEL_INFO_ENDPOINT = '/api/model-info';
+
+      // Fetch model info on load (including reference_year)
+      async function fetchModelInfo() {
+        try {
+          const response = await fetch(MODEL_INFO_ENDPOINT);
+          if (response.ok) {
+            const data = await response.json();
+            if (data.reference_year) {
+              REFERENCE_YEAR = data.reference_year;
+            }
+            // Update UI with model info if available
+            if (data.model_name) {
+              document.querySelectorAll('.model-info__item')[0].textContent = data.model_name;
+            }
+            if (data.test_r2 !== undefined) {
+              document.querySelectorAll('.model-info__item')[3].textContent = `Test R²: ${data.test_r2}`;
+            }
+          }
+        } catch (err) {
+          console.warn('Could not fetch model info, using defaults:', err);
+        }
+      }
 
       // Categorical feature mappings (must match training)
       const CATEGORICAL_OPTIONS = {
@@ -605,9 +618,15 @@
         'ms-zoning': ['RL','RM','RH','FV','C (all)'],
         'lot-config': ['Inside','Corner','CulDSac','FR2','FR3'],
         'bldg-type': ['1Fam','2fmCon','Duplex','Twnhs','TwnhsE'],
-        'exterior-1st': ['VinylSd','MetalSd','Wd Sdng','HdBoard','BrkFace','WdShing','CemntBd','Plywood','AsbShng','AsphShn','Stucco','BrkComm','Stone','CBlock'],
-        'cond-category': ['Poor','Fair','Good','Excellent']
+        'exterior-1st': ['VinylSd','MetalSd','Wd Sdng','HdBoard','BrkFace','WdShing','CemntBd','Plywood','AsbShng','AsphShn','Stucco','BrkComm','Stone','CBlock']
       };
+
+      // CondCategory bins (must match training)
+      const COND_BINS = [0, 3, 5, 7, 10];
+      const COND_LABELS = ['Poor', 'Fair', 'Good', 'Excellent'];
+
+      // Configurable reference year (fetched from API or default)
+      let REFERENCE_YEAR = 2010;
 
       // Numeric feature stats for validation (from training data)
       const NUMERIC_RANGES = {
@@ -619,6 +638,21 @@
         'total-bsmt-sf': { min: 0, max: 6110 }
       };
 
+      // Compute CondCategory from OverallCond (matches training pd.cut with right=False)
+      function computeCondCategory(overallCond) {
+        const cond = parseInt(overallCond, 10);
+        for (let i = 0; i < COND_BINS.length - 1; i++) {
+          if (COND_BINS[i] <= cond && cond < COND_BINS[i + 1]) {
+            return COND_LABELS[i];
+          }
+        }
+        // Handle edge case: cond >= 10
+        if (cond >= COND_BINS[COND_BINS.length - 1]) {
+          return COND_LABELS[COND_LABELS.length - 1];
+        }
+        return COND_LABELS[0];
+      }
+
       // Derived features computed from inputs
       function computeDerivedFeatures(inputs) {
         const yearBuilt = parseInt(inputs['year-built'], 10);
@@ -628,8 +662,9 @@
 
         return {
           'HouseAge': Math.max(0, yearRemod - yearBuilt),
-          'YearsSinceRemod': 2010 - yearRemod, // Max year in dataset
-          'BsmtRatio': lotArea > 0 ? totalBsmtSF / lotArea : 0
+          'YearsSinceRemod': REFERENCE_YEAR - yearRemod,
+          'BsmtRatio': lotArea > 0 ? totalBsmtSF / lotArea : 0,
+          'CondCategory': computeCondCategory(inputs['overall-cond'])
         };
       }
 
@@ -648,14 +683,14 @@
           derived['BsmtRatio']
         ];
 
-        // Categorical features
+        // Categorical features (CondCategory auto-computed from OverallCond)
         const categoricalFeatures = {
           'MSSubClass': inputs['ms-subclass'],
           'MSZoning': inputs['ms-zoning'],
           'LotConfig': inputs['lot-config'],
           'BldgType': inputs['bldg-type'],
           'Exterior1st': inputs['exterior-1st'],
-          'CondCategory': inputs['cond-category']
+          'CondCategory': derived['CondCategory']
         };
 
         return { numeric: numericFeatures, categorical: categoricalFeatures };
@@ -676,7 +711,8 @@
           LotConfig: features.categorical.LotConfig,
           BldgType: features.categorical.BldgType,
           Exterior1st: features.categorical.Exterior1st,
-          CondCategory: features.categorical.CondCategory
+          CondCategory: features.categorical.CondCategory,
+          reference_year: REFERENCE_YEAR
         };
 
         const response = await fetch(API_ENDPOINT, {
@@ -701,12 +737,12 @@
       function validateForm(formData) {
         const errors = {};
 
-        // Required fields
+        // Required fields (CondCategory is auto-computed from OverallCond)
         const required = [
           'lot-area', 'overall-cond', 'year-built', 'year-remod',
           'bsmt-fin-sf2', 'total-bsmt-sf',
           'ms-subclass', 'ms-zoning', 'lot-config',
-          'bldg-type', 'exterior-1st', 'cond-category'
+          'bldg-type', 'exterior-1st'
         ];
 
         required.forEach(field => {
@@ -834,6 +870,9 @@
         clearErrors();
         result.classList.remove('result--visible');
       });
+
+      // Fetch model info on page load
+      fetchModelInfo();
 
       // Keyboard shortcut: Enter in last field submits
       form.querySelectorAll('input, select').forEach((el, i, all) => {
