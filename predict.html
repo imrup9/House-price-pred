@@ -885,15 +885,24 @@
       });
 
       // Auto-format number inputs with commas on blur
+      // Handles: typed "8450" → "8,450", pasted "8,450" or "8450" → proper format
       document.querySelectorAll('input[type="number"]').forEach(input => {
         input.addEventListener('blur', () => {
-          if (input.value && !input.value.includes(',')) {
-            const num = parseFloat(input.value);
+          let value = input.value.trim();
+
+          // Remove any existing commas first to get raw number
+          value = value.replace(/,/g, '');
+
+          if (value) {
+            const num = parseFloat(value);
             if (!isNaN(num)) {
+              // Format with commas for display
               input.value = num.toLocaleString('en-US');
             }
           }
         });
+
+        // Always strip commas on focus so API receives raw number
         input.addEventListener('focus', () => {
           input.value = input.value.replace(/,/g, '');
         });
