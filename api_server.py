@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from typing import Optional
 import uvicorn
 import os
+from typing import Any
 
 # Load preprocessing info first to get model path
 PREPROCESSING_PATH = "preprocessing_info.pkl"
@@ -71,6 +72,15 @@ app = FastAPI(
     version="1.0.0"
 )
 
+# Security headers middleware
+@app.middleware("http")
+async def add_security_headers(request: Any, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
+
 # Serve static files
 app.mount("/static", StaticFiles(directory="."), name="static")
 
@@ -128,6 +138,10 @@ def prepare_input_df(data: PredictionRequest) -> pd.DataFrame:
     cond_category = data.CondCategory
     if cond_category is None:
         cond_category = compute_cond_category(data.OverallCond)
+
+    # Custom validation: YearRemodAdd cannot be before YearBuilt
+    if data.YearRemodAdd < data.YearBuilt:
+        raise ValueError("Remodel year cannot be before build year")
 
     # Compute derived features
     house_age = max(0, data.YearRemodAdd - data.YearBuilt)
@@ -211,8 +225,12 @@ async def predict(request: PredictionRequest):
             model=best_model,
             confidence_r2=float(confidence_r2)
         )
+    except HTTPException:
+        raise
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=f"Validation error: {str(ve)}")
     except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error during prediction")
 
 
 if __name__ == "__main__":

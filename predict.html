@@ -849,6 +849,9 @@
 
         // Predict
         predictBtn.disabled = true;
+        // Show spinner during prediction
+        predictBtn.querySelector('.btn__spinner').style.display = 'block';
+        predictBtn.querySelector('.btn__text').style.display = 'none';
         result.classList.remove('result--visible');
 
         try {
@@ -861,6 +864,9 @@
           alert('Prediction failed. Please try again.');
         } finally {
           predictBtn.disabled = false;
+          // Hide spinner after prediction completes
+          predictBtn.querySelector('.btn__spinner').style.display = 'none';
+          predictBtn.querySelector('.btn__text').style.display = 'inline';
         }
       });
 
@@ -871,8 +877,43 @@
         result.classList.remove('result--visible');
       });
 
-      // Fetch model info on page load
-      fetchModelInfo();
+      // Fetch model info on page load with loading state
+      const modelInfoLoading = document.createElement('div');
+      modelInfoLoading.className = 'model-info__loading';
+      modelInfoLoading.innerHTML = 'Loading model info...';
+      const modelInfoSection = document.querySelector('.model-info');
+      modelInfoSection.parentNode.insertBefore(modelInfoLoading, modelInfoSection);
+
+      async function fetchModelInfo() {
+        try {
+          const response = await fetch(MODEL_INFO_ENDPOINT);
+          if (response.ok) {
+            const data = await response.json();
+            if (data.reference_year) {
+              REFERENCE_YEAR = data.reference_year;
+              // Update loading state with fetched info
+              modelInfoLoading.innerHTML = `
+                <span class="model-info__item">${
+                  data.model_name || 'Gradient Boosting'
+                }</span>
+                <span class="model-info__item">1,460 training samples</span>
+                <span class="model-info__item">Test R²: ${data.test_r2}</span>
+              `;
+            }
+            // Update UI with model info if available (legacy fallback)
+            if (data.model_name) {
+              document.querySelectorAll('.model-info__item')[0].textContent = data.model_name;
+            }
+            if (data.test_r2 !== undefined) {
+              document.querySelectorAll('.model-info__item')[3].textContent = `Test R²: ${data.test_r2}`;
+            }
+          }
+        } catch (err) {
+          console.warn('Could not fetch model info, using defaults:', err);
+        } finally {
+          modelInfoLoading.style.display = 'none';
+        }
+      }
 
       // Keyboard shortcut: Enter in last field submits
       form.querySelectorAll('input, select').forEach((el, i, all) => {
