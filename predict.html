@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ames House Price Predictor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0a0e17;
+      --bg-elevated: #111827;
+      --fg: #f1f5f9;
+      --fg-muted: #94a3b8;
+      --accent: #0ea5e9;
+      --accent-dim: rgba(14, 165, 233, 0.15);
+      --accent-strong: #38bdf8;
+      --card: #1e293b;
+      --border: #334155;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --error: #ef4444;
+      --focus: #0ea5e9;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 16px;
+      --shadow-sm: 0 1px 2px rgba(0,0,0,0.3);
+      --shadow-md: 0 4px 12px rgba(0,0,0,0.4);
+      --shadow-lg: 0 12px 32px rgba(0,0,0,0.5);
+      --transition: 180ms ease;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f8fafc;
+        --bg-elevated: #ffffff;
+        --fg: #0f172a;
+        --fg-muted: #475569;
+        --accent: #0284c7;
+        --accent-dim: rgba(2, 132, 199, 0.1);
+        --accent-strong: #0369a1;
+        --card: #ffffff;
+        --border: #e2e8f0;
+        --shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
+        --shadow-md: 0 4px 12px rgba(0,0,0,0.08);
+        --shadow-lg: 0 12px 32px rgba(0,0,0,0.12);
+      }
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { font-size: 16px; }
+
+    body {
+      font-family: 'DM Sans', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.6;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    h1, h2, h3, h4 {
+      font-family: 'Space Grotesk', sans-serif;
+      font-weight: 600;
+      line-height: 1.2;
+    }
+
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* Layout */
+    .app {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      max-width: 720px;
+      width: 100%;
+      margin: 0 auto;
+      padding: clamp(24px, 5vw, 48px) clamp(16px, 4vw, 32px);
+    }
+
+    /* Header */
+    .header {
+      text-align: center;
+      margin-bottom: clamp(32px, 6vw, 48px);
+    }
+
+    .header__badge {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: var(--accent-dim);
+      padding: 4px 10px;
+      border-radius: 100px;
+      margin-bottom: 12px;
+    }
+
+    .header__title {
+      font-size: clamp(2rem, 5vw, 2.75rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+
+    .header__subtitle {
+      font-size: clamp(1rem, 2vw, 1.125rem);
+      color: var(--fg-muted);
+      font-weight: 400;
+      max-width: 480px;
+      margin: 0 auto;
+    }
+
+    /* Form */
+    .form {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: clamp(24px, 4vw, 32px);
+      box-shadow: var(--shadow-md);
+    }
+
+    .form__section {
+      margin-bottom: clamp(20px, 3vw, 28px);
+    }
+
+    .form__section:last-of-type {
+      margin-bottom: 0;
+    }
+
+    .section__label {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--fg-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 16px;
+      display: block;
+    }
+
+    .field-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 16px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field--full { grid-column: 1 / -1; }
+
+    .field__label {
+      font-size: 0.8125rem;
+      font-weight: 500;
+      color: var(--fg);
+    }
+
+    .field__input,
+    .field__select {
+      font-family: inherit;
+      font-size: 0.9375rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      color: var(--fg);
+      transition: border-color var(--transition), box-shadow var(--transition), background var(--transition);
+      width: 100%;
+    }
+
+    .field__input:focus,
+    .field__select:focus {
+      outline: none;
+      border-color: var(--focus);
+      box-shadow: 0 0 0 3px var(--accent-dim);
+    }
+
+    .field__input::placeholder {
+      color: var(--fg-muted);
+      opacity: 0.6;
+    }
+
+    .field__select {
+      cursor: pointer;
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      padding-right: 40px;
+    }
+
+    .field__help {
+      font-size: 0.7rem;
+      color: var(--fg-muted);
+      line-height: 1.4;
+    }
+
+    .field--error .field__input,
+    .field--error .field__select {
+      border-color: var(--error);
+    }
+
+    .field--error .field__help {
+      color: var(--error);
+    }
+
+    /* Actions */
+    .actions {
+      display: flex;
+      gap: 12px;
+      margin-top: clamp(24px, 4vw, 32px);
+      padding-top: clamp(20px, 3vw, 24px);
+      border-top: 1px solid var(--border);
+    }
+
+    .btn {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 0.9375rem;
+      font-weight: 600;
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 12px 24px;
+      cursor: pointer;
+      transition: all var(--transition);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-width: 140px;
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn--primary {
+      background: var(--accent);
+      color: #0a0e17;
+      flex: 1;
+    }
+
+    .btn--primary:hover:not(:disabled) {
+      background: var(--accent-strong);
+      transform: translateY(-1px);
+      box-shadow: var(--shadow-md);
+    }
+
+    .btn--primary:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    .btn--secondary {
+      background: transparent;
+      color: var(--fg);
+      border: 1px solid var(--border);
+    }
+
+    .btn--secondary:hover:not(:disabled) {
+      background: var(--bg);
+      border-color: var(--fg-muted);
+    }
+
+    .btn__spinner {
+      display: none;
+      width: 18px;
+      height: 18px;
+      border: 2px solid transparent;
+      border-top-color: currentColor;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    .btn:disabled .btn__spinner { display: block; }
+    .btn:disabled .btn__text { display: none; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Result */
+    .result {
+      display: none;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: clamp(20px, 3vw, 28px);
+      margin-top: clamp(20px, 3vw, 24px);
+      text-align: center;
+      animation: fadeIn 0.3s ease;
+    }
+
+    .result--visible { display: block; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .result__label {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--fg-muted);
+      margin-bottom: 8px;
+    }
+
+    .result__price {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: clamp(2.25rem, 6vw, 3.5rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--fg);
+      line-height: 1.1;
+    }
+
+    .result__price--highlight {
+      color: var(--accent);
+    }
+
+    .result__meta {
+      display: flex;
+      justify-content: center;
+      gap: 24px;
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-size: 0.8125rem;
+      color: var(--fg-muted);
+    }
+
+    .result__meta-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .result__meta-label {
+      font-size: 0.6875rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .result__meta-value {
+      color: var(--fg);
+      font-weight: 500;
+    }
+
+    /* Footer */
+    .footer {
+      text-align: center;
+      padding: 24px 0;
+      color: var(--fg-muted);
+      font-size: 0.8125rem;
+    }
+
+    .footer a { color: var(--fg-muted); }
+    .footer a:hover { color: var(--accent); }
+
+    /* Model info */
+    .model-info {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 20px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      font-size: 0.75rem;
+      color: var(--fg-muted);
+    }
+
+    .model-info__item {
+      background: var(--accent-dim);
+      color: var(--accent);
+      padding: 4px 10px;
+      border-radius: 100px;
+      font-weight: 500;
+    }
+
+    /* Reduced motion */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    /* Focus visible */
+    :focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    /* Screen reader only */
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <span class="header__badge">Ames Housing Dataset</span>
+      <h1 class="header__title">House Price Predictor</h1>
+      <p class="header__subtitle">Gradient Boosting model trained on 1,460 Ames, Iowa home sales. Enter property details to estimate market value.</p>
+    </header>
+
+    <form class="form" id="prediction-form" novalidate>
+      <div class="form__section">
+        <span class="section__label">Property Details</span>
+        <div class="field-grid">
+          <div class="field">
+            <label class="field__label" for="lot-area">Lot Area (sq ft)</label>
+            <input type="number" class="field__input" id="lot-area" name="lot-area" min="1300" max="215000" step="100" placeholder="8,450" required>
+            <span class="field__help">1,300 – 215,000 sq ft</span>
+          </div>
+          <div class="field">
+            <label class="field__label" for="overall-cond">Overall Condition</label>
+            <input type="number" class="field__input" id="overall-cond" name="overall-cond" min="1" max="10" step="1" placeholder="5" required>
+            <span class="field__help">1 (Poor) – 10 (Excellent)</span>
+          </div>
+          <div class="field">
+            <label class="field__label" for="year-built">Year Built</label>
+            <input type="number" class="field__input" id="year-built" name="year-built" min="1872" max="2010" step="1" placeholder="2003" required>
+            <span class="field__help">Original construction year</span>
+          </div>
+          <div class="field">
+            <label class="field__label" for="year-remod">Year Remodeled</label>
+            <input type="number" class="field__input" id="year-remod" name="year-remod" min="1950" max="2010" step="1" placeholder="2003" required>
+            <span class="field__help">Same as Year Built if never remodeled</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="form__section">
+        <span class="section__label">Basement & Structure</span>
+        <div class="field-grid">
+          <div class="field">
+            <label class="field__label" for="bsmt-fin-sf2">Finished Basement Area (sq ft)</label>
+            <input type="number" class="field__input" id="bsmt-fin-sf2" name="bsmt-fin-sf2" min="0" max="1500" step="10" placeholder="0" required>
+            <span class="field__help">Type 2 finished square feet</span>
+          </div>
+          <div class="field">
+            <label class="field__label" for="total-bsmt-sf">Total Basement Area (sq ft)</label>
+            <input type="number" class="field__input" id="total-bsmt-sf" name="total-bsmt-sf" min="0" max="6110" step="10" placeholder="1,080" required>
+            <span class="field__help">Total basement square feet</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="form__section">
+        <span class="section__label">Property Classification</span>
+        <div class="field-grid">
+          <div class="field">
+            <label class="field__label" for="ms-subclass">Building Class</label>
+            <select class="field__select" id="ms-subclass" name="ms-subclass" required>
+              <option value="">Select…</option>
+              <option value="20">1-Story 1946 & Newer</option>
+              <option value="30">1-Story 1945 & Older</option>
+              <option value="40">1-Story w/ Finished Attic</option>
+              <option value="45">1½-Story Unfinished</option>
+              <option value="50">1½-Story Finished</option>
+              <option value="60">2-Story 1946 & Newer</option>
+              <option value="70">2-Story 1945 & Older</option>
+              <option value="75">2½-Story All Ages</option>
+              <option value="80">Split/Multi-Level</option>
+              <option value="85">Split Foyer</option>
+              <option value="90">Duplex All Styles</option>
+              <option value="120">1-Story PUD 1946 & Newer</option>
+              <option value="160">1-Story PUD 1945 & Older</option>
+              <option value="180">2-Story PUD 1946 & Newer</option>
+              <option value="190">2-Story PUD 1945 & Older</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field__label" for="ms-zoning">MS Zoning</label>
+            <select class="field__select" id="ms-zoning" name="ms-zoning" required>
+              <option value="">Select…</option>
+              <option value="RL">Residential Low Density</option>
+              <option value="RM">Residential Medium Density</option>
+              <option value="RH">Residential High Density</option>
+              <option value="FV">Floating Village Residential</option>
+              <option value="C (all)">Commercial</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field__label" for="lot-config">Lot Configuration</label>
+            <select class="field__select" id="lot-config" name="lot-config" required>
+              <option value="">Select…</option>
+              <option value="Inside">Inside Lot</option>
+              <option value="Corner">Corner Lot</option>
+              <option value="CulDSac">Cul-de-sac</option>
+              <option value="FR2">Frontage on 2 Sides</option>
+              <option value="FR3">Frontage on 3 Sides</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field__label" for="bldg-type">Building Type</label>
+            <select class="field__select" id="bldg-type" name="bldg-type" required>
+              <option value="">Select…</option>
+              <option value="1Fam">Single Family Detached</option>
+              <option value="2fmCon">Two Family Conversion</option>
+              <option value="Duplex">Duplex</option>
+              <option value="Twnhs">Townhouse End Unit</option>
+              <option value="TwnhsE">Townhouse Inside Unit</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field__label" for="exterior-1st">Exterior Material</label>
+            <select class="field__select" id="exterior-1st" name="exterior-1st" required>
+              <option value="">Select…</option>
+              <option value="VinylSd">Vinyl Siding</option>
+              <option value="MetalSd">Metal Siding</option>
+              <option value="Wd Sdng">Wood Siding</option>
+              <option value="HdBoard">Hard Board</option>
+              <option value="BrkFace">Brick Face</option>
+              <option value="WdShing">Wood Shingles</option>
+              <option value="CemntBd">Cement Board</option>
+              <option value="Plywood">Plywood</option>
+              <option value="AsbShng">Asbestos Shingles</option>
+              <option value="AsphShn">Asphalt Shingles</option>
+              <option value="Stucco">Stucco</option>
+              <option value="BrkComm">Brick Common</option>
+              <option value="Stone">Stone</option>
+              <option value="CBlock">Cinder Block</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field__label" for="cond-category">Overall Condition Category</label>
+            <select class="field__select" id="cond-category" name="cond-category" required>
+              <option value="">Select…</option>
+              <option value="Poor">Poor (1–3)</option>
+              <option value="Fair">Fair (4–5)</option>
+              <option value="Good">Good (6–7)</option>
+              <option value="Excellent">Excellent (8–10)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="btn btn--secondary" id="reset-btn">Clear Form</button>
+        <button type="submit" class="btn btn--primary" id="predict-btn">
+          <span class="btn__text">Predict Price</span>
+          <span class="btn__spinner" aria-hidden="true"></span>
+        </button>
+      </div>
+
+      <div class="model-info" aria-label="Model information">
+        <span class="model-info__item">Gradient Boosting</span>
+        <span class="model-info__item">1,460 training samples</span>
+        <span class="model-info__item">Test MAE: $20,302</span>
+        <span class="model-info__item">Test R²: 0.87</span>
+      </div>
+    </form>
+
+    <div class="result" id="result" role="status" aria-live="polite">
+      <p class="result__label">Estimated Market Value</p>
+      <p class="result__price"><span class="result__price--highlight" id="predicted-price">$0</span></p>
+      <div class="result__meta">
+        <div class="result__meta-item">
+          <span class="result__meta-label">Model</span>
+          <span class="result__meta-value">Gradient Boosting</span>
+        </div>
+        <div class="result__meta-item">
+          <span class="result__meta-label">Confidence</span>
+          <span class="result__meta-value">~87% R²</span>
+        </div>
+      </div>
+    </div>
+
+    <footer class="footer">
+      <p>Trained on the <a href="https://www.kaggle.com/competitions/house-prices-advanced-regression-techniques" target="_blank" rel="noopener">Ames Housing dataset</a> · Gradient Boosting Regressor (scikit-learn)</p>
+    </footer>
+  </div>
+
+  <script>
+    (function() {
+      'use strict';
+
+      // Model endpoint
+      const API_ENDPOINT = '/api/predict';
+
+      // Categorical feature mappings (must match training)
+      const CATEGORICAL_OPTIONS = {
+        'ms-subclass': ['20','30','40','45','50','60','70','75','80','85','90','120','160','180','190'],
+        'ms-zoning': ['RL','RM','RH','FV','C (all)'],
+        'lot-config': ['Inside','Corner','CulDSac','FR2','FR3'],
+        'bldg-type': ['1Fam','2fmCon','Duplex','Twnhs','TwnhsE'],
+        'exterior-1st': ['VinylSd','MetalSd','Wd Sdng','HdBoard','BrkFace','WdShing','CemntBd','Plywood','AsbShng','AsphShn','Stucco','BrkComm','Stone','CBlock'],
+        'cond-category': ['Poor','Fair','Good','Excellent']
+      };
+
+      // Numeric feature stats for validation (from training data)
+      const NUMERIC_RANGES = {
+        'lot-area': { min: 1300, max: 215245 },
+        'overall-cond': { min: 1, max: 10 },
+        'year-built': { min: 1872, max: 2010 },
+        'year-remod': { min: 1950, max: 2010 },
+        'bsmt-fin-sf2': { min: 0, max: 1474 },
+        'total-bsmt-sf': { min: 0, max: 6110 }
+      };
+
+      // Derived features computed from inputs
+      function computeDerivedFeatures(inputs) {
+        const yearBuilt = parseInt(inputs['year-built'], 10);
+        const yearRemod = parseInt(inputs['year-remod'], 10);
+        const lotArea = parseFloat(inputs['lot-area']);
+        const totalBsmtSF = parseFloat(inputs['total-bsmt-sf']);
+
+        return {
+          'HouseAge': Math.max(0, yearRemod - yearBuilt),
+          'YearsSinceRemod': 2010 - yearRemod, // Max year in dataset
+          'BsmtRatio': lotArea > 0 ? totalBsmtSF / lotArea : 0
+        };
+      }
+
+      // Prepare feature vector in correct order for model
+      function prepareFeatures(inputs, derived) {
+        // Numeric features in order (matches training)
+        const numericFeatures = [
+          parseFloat(inputs['lot-area'].replace(/,/g, '')),
+          parseInt(inputs['overall-cond'], 10),
+          parseInt(inputs['year-built'], 10),
+          parseInt(inputs['year-remod'], 10),
+          parseFloat(inputs['bsmt-fin-sf2'].replace(/,/g, '')),
+          parseFloat(inputs['total-bsmt-sf'].replace(/,/g, '')),
+          derived['HouseAge'],
+          derived['YearsSinceRemod'],
+          derived['BsmtRatio']
+        ];
+
+        // Categorical features
+        const categoricalFeatures = {
+          'MSSubClass': inputs['ms-subclass'],
+          'MSZoning': inputs['ms-zoning'],
+          'LotConfig': inputs['lot-config'],
+          'BldgType': inputs['bldg-type'],
+          'Exterior1st': inputs['exterior-1st'],
+          'CondCategory': inputs['cond-category']
+        };
+
+        return { numeric: numericFeatures, categorical: categoricalFeatures };
+      }
+
+      // Call the prediction API
+      async function predictPrice(features) {
+        // Convert features to API request format
+        const requestBody = {
+          LotArea: features.numeric[0],
+          OverallCond: features.numeric[1],
+          YearBuilt: features.numeric[2],
+          YearRemodAdd: features.numeric[3],
+          BsmtFinSF2: features.numeric[4],
+          TotalBsmtSF: features.numeric[5],
+          MSSubClass: features.categorical.MSSubClass,
+          MSZoning: features.categorical.MSZoning,
+          LotConfig: features.categorical.LotConfig,
+          BldgType: features.categorical.BldgType,
+          Exterior1st: features.categorical.Exterior1st,
+          CondCategory: features.categorical.CondCategory
+        };
+
+        const response = await fetch(API_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(requestBody)
+        });
+
+        if (!response.ok) {
+          const error = await response.json();
+          throw new Error(error.detail || 'Prediction failed');
+        }
+
+        const data = await response.json();
+        return {
+          price: data.predicted_price,
+          confidence: `R²: ${data.confidence_r2}`
+        };
+      }
+
+      // Form validation
+      function validateForm(formData) {
+        const errors = {};
+
+        // Required fields
+        const required = [
+          'lot-area', 'overall-cond', 'year-built', 'year-remod',
+          'bsmt-fin-sf2', 'total-bsmt-sf',
+          'ms-subclass', 'ms-zoning', 'lot-config',
+          'bldg-type', 'exterior-1st', 'cond-category'
+        ];
+
+        required.forEach(field => {
+          if (!formData[field] || formData[field].trim() === '') {
+            errors[field] = 'This field is required';
+          }
+        });
+
+        // Numeric ranges
+        Object.entries(NUMERIC_RANGES).forEach(([field, range]) => {
+          const value = parseFloat(formData[field]);
+          if (!isNaN(value) && (value < range.min || value > range.max)) {
+            errors[field] = `Must be between ${range.min} and ${range.max}`;
+          }
+        });
+
+        // Year built <= Year remodeled
+        const yb = parseInt(formData['year-built'], 10);
+        const yr = parseInt(formData['year-remod'], 10);
+        if (!isNaN(yb) && !isNaN(yr) && yr < yb) {
+          errors['year-remod'] = 'Remodel year cannot be before build year';
+        }
+
+        return errors;
+      }
+
+      // Show/hide field errors
+      function setFieldError(fieldName, message) {
+        const field = document.querySelector(`[name="${fieldName}"]`).closest('.field');
+        const help = field.querySelector('.field__help');
+        if (message) {
+          field.classList.add('field--error');
+          help.textContent = message;
+        } else {
+          field.classList.remove('field--error');
+          // Restore original help text
+          const originalHelp = {
+            'lot-area': '1,300 – 215,000 sq ft',
+            'overall-cond': '1 (Poor) – 10 (Excellent)',
+            'year-built': 'Original construction year',
+            'year-remod': 'Same as Year Built if never remodeled',
+            'bsmt-fin-sf2': 'Type 2 finished square feet',
+            'total-bsmt-sf': 'Total basement square feet'
+          }[fieldName];
+          if (originalHelp) help.textContent = originalHelp;
+        }
+      }
+
+      // Clear all errors
+      function clearErrors() {
+        document.querySelectorAll('.field--error').forEach(el => el.classList.remove('field--error'));
+        document.querySelectorAll('.field__help').forEach(el => {
+          const field = el.closest('.field');
+          const input = field.querySelector('input, select');
+          const name = input?.name;
+          const originalHelp = {
+            'lot-area': '1,300 – 215,000 sq ft',
+            'overall-cond': '1 (Poor) – 10 (Excellent)',
+            'year-built': 'Original construction year',
+            'year-remod': 'Same as Year Built if never remodeled',
+            'bsmt-fin-sf2': 'Type 2 finished square feet',
+            'total-bsmt-sf': 'Total basement square feet'
+          }[name];
+          if (originalHelp) el.textContent = originalHelp;
+        });
+      }
+
+      // Format currency
+      function formatCurrency(value) {
+        return new Intl.NumberFormat('en-US', {
+          style: 'currency',
+          currency: 'USD',
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 0
+        }).format(value);
+      }
+
+      // DOM elements
+      const form = document.getElementById('prediction-form');
+      const predictBtn = document.getElementById('predict-btn');
+      const resetBtn = document.getElementById('reset-btn');
+      const result = document.getElementById('result');
+      const predictedPrice = document.getElementById('predicted-price');
+
+      // Form submit
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        clearErrors();
+
+        const formData = new FormData(form);
+        const inputs = Object.fromEntries(formData.entries());
+
+        const errors = validateForm(inputs);
+        if (Object.keys(errors).length > 0) {
+          Object.entries(errors).forEach(([field, msg]) => setFieldError(field, msg));
+          const firstError = document.querySelector('.field--error');
+          if (firstError) firstError.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+
+        // Prepare features
+        const derived = computeDerivedFeatures(inputs);
+        const features = prepareFeatures(inputs, derived);
+
+        // Predict
+        predictBtn.disabled = true;
+        result.classList.remove('result--visible');
+
+        try {
+          const prediction = await predictPrice(features);
+          predictedPrice.textContent = formatCurrency(prediction.price);
+          result.classList.add('result--visible');
+          result.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        } catch (err) {
+          console.error('Prediction error:', err);
+          alert('Prediction failed. Please try again.');
+        } finally {
+          predictBtn.disabled = false;
+        }
+      });
+
+      // Reset form
+      resetBtn.addEventListener('click', () => {
+        form.reset();
+        clearErrors();
+        result.classList.remove('result--visible');
+      });
+
+      // Keyboard shortcut: Enter in last field submits
+      form.querySelectorAll('input, select').forEach((el, i, all) => {
+        el.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && i === all.length - 1) {
+            e.preventDefault();
+            form.dispatchEvent(new Event('submit'));
+          }
+        });
+      });
+
+      // Auto-format number inputs with commas on blur
+      document.querySelectorAll('input[type="number"]').forEach(input => {
+        input.addEventListener('blur', () => {
+          if (input.value && !input.value.includes(',')) {
+            const num = parseFloat(input.value);
+            if (!isNaN(num)) {
+              input.value = num.toLocaleString('en-US');
+            }
+          }
+        });
+        input.addEventListener('focus', () => {
+          input.value = input.value.replace(/,/g, '');
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
