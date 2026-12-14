@@ -1,209 +1,145 @@
 ---
 name: project-analysis
-description: Comprehensive analysis of House Price Prediction project state
+description: Comprehensive analysis of House Price Prediction project architecture, quality, and improvement opportunities
 metadata:
   type: project
 ---
 
+# House Price Prediction Project - Technical Analysis
+
 ## Project Overview
+A comprehensive ML pipeline for house price prediction using the Ames Housing dataset, implemented with:
+- **Training**: `train_model.py` - evaluates 10+ models with CV and hyperparameter tuning
+- **CLI Inference**: `predict.py` - command-line predictions
+- **API Server**: `api_server.py` - FastAPI with `/api/predict` endpoint
+- **Frontend**: `predict.html` - responsive dark/light mode UI
 
-This is a **House Price Prediction** project using the Ames Housing dataset. It implements a complete ML workflow including data exploration, feature engineering, model training, hyperparameter tuning, and deployment via FastAPI + HTML frontend.
+## Architecture Assessment
 
-### Current State (as of 2026-12-13)
+### Strengths
+1. **Clean separation of concerns** - training, CLI, and API are well-isolated
+2. **Robust preprocessing** - RobustScaler for outlier resistance, OneHotEncoder with `handle_unknown='ignore'`
+3. **Log-transform target** - Proper handling of right-skewed SalePrice distribution
+4. **Derived features** - HouseAge, YearsSinceRemod, BsmtRatio computed consistently across all pipelines
+5. **Proper train/val/test split** - 70/15/15 with fixed random_state=42
+6. **Comprehensive documentation** - CLAUDE.md, README.md, API docs, troubleshooting
 
-- **Model**: Gradient Boosting Pipeline with preprocessing (best MAE: ~$20,302 on test set)
-- **Data**: 1,460 labeled rows from Ames Housing dataset (2,919 total including Kaggle test set)
-- **Features**: 9 numeric + 6 categorical (15 OneHotEncoded categories = 39 total features)
-- **Target**: log1p-transformed SalePrice
+### Weaknesses
+1. **Single model deployment** - Only Gradient Boosting is saved/persisted; XGBoost/LightGBM are conditionally compiled but not the default
+2. **Inconsistent reference year handling** - Frontend hardcodes `REFERENCE_YEAR = 2010` while API fetches it dynamically; need synchronization
+3. **UI auto-format bug** - Number input commas not handled properly for pasted values (already partially fixed)
+4. **Limited error handling** - API returns generic 400 errors without detailed validation feedback
+5. **No loading state** - Frontend shows no visual feedback during API calls
 
-### Key Files
+## Code Quality & Dependencies
 
-| File | Status |
-|------|--------|
-| `train_model.py` | ✅ Working - trains and saves model |
-| `predict.py` | ✅ Working - CLI inference |
-| `api_server.py` | ✅ Working - FastAPI with /api/predict |
-| `predict.html` | ✅ Working - responsive frontend with dark/light mode |
-| `best_model_gradient_boosting.pkl` | ✅ Generated |
-| `preprocessing_info.pkl` | ✅ Generated |
-| `House_Price_Prediction_Refined.ipynb` | ✅ 1,042 lines |
-| `HousePricePrediction.xlsx` | ✅ Raw dataset (2,919 rows) |
-| `requirements.txt` | ✅ Core deps listed |
+### Dependencies Status
+- **Core**: pandas, numpy, scipy, scikit-learn - all recent versions ✓
+- **Optional**: xgboost, lightgbm - marked optional but project defaults to GB
+- **Web**: fastapi, uvicorn, pydantic - all current ✓
+- **Excel**: openpyxl - required for data loading ✓
 
-## Architecture & Data Flow
+### Dependency Concerns
+1. **XGBoost/LightGBM not installed** - Project imports them conditionally but they're not in core requirements
+2. **No lockfile** - No `requirements-lock.txt` or `pipfile.lock` for reproducible environments
+3. **Python version not pinned** - README says Python 3.8+ but no explicit requirement
 
-### Training Pipeline (`train_model.py`)
-1. Loads data, filters to 1,460 labeled rows
-2. Feature engineering: `HouseAge`, `YearsSinceRemod`, `BsmtRatio`, `CondCategory`, `MSSubClass`→str
-3. 70/15/15 split with fixed random_state=42
-4. ColumnTransformer: Median imputation + RobustScaler (numeric); Mode imputation + OneHotEncoder (categorical)
-5. Evaluates 10+ models via 5-fold CV
-6. GridSearchCV on top 3 models
-7. Final evaluation on val/test sets
-8. Saves best model + preprocessing metadata
+## Bugs & Functional Issues
 
-### Inference Pipeline
-Both `predict.py` and `api_server.py`:
-1. Load model + preprocessing_info.pkl
-2. Accept raw features (including `CondCategory` as input)
-3. Compute derived features: `HouseAge`, `YearsSinceRemod`, `BsmtRatio`
-4. Pass through model pipeline (preprocessing + model)
-5. Apply `np.expm1()` to convert from log-space back to dollars
+### [BUG] Auto-format commas in number inputs
+- **Severity**: Medium
+- **File**: `predict.html` lines 887-909
+- **Root cause**: Original logic checked `!input.value.includes(',')` which skipped formatting for pasted values with commas
+- **Impact**: Users pasting "8,450" get no auto-formatting; focus handler strips commas but blur doesn't format
+- **Fix**: Already partially addressed - remove commas first, then format
 
-### Feature Definitions
+### [BUG] Inconsistent reference year between frontend and backend
+- **Severity**: Medium  
+- **Files**: `predict.html` (line 629: `let REFERENCE_YEAR = 2010`), `api_server.py` (fetches from preprocessing_info)
+- **Root cause**: Frontend initializes REFERENCE_YEAR to 2010 hardcoded; fetches from API on load but may race
+- **Impact**: YearsSinceRemod calculation could be wrong if API returns different reference year
+- **Fix**: Ensure frontend always uses value from `/api/model-info` endpoint
 
-**Numeric (9):** `LotArea`, `OverallCond`, `YearBuilt`, `YearRemodAdd`, `BsmtFinSF2`, `TotalBsmtSF`, `HouseAge`, `YearsSinceRemod`, `BsmtRatio`
+### [FEATURE] No loading state during API calls
+- **Severity**: Low
+- **File**: `predict.html` lines 851-864
+- **Root cause**: predictBtn disabled but no spinner shown during request
+- **Impact**: User experience - user thinks app is frozen
+- **Fix**: Add spinner display during prediction
 
-**Categorical (7):** `MSSubClass`, `MSZoning`, `LotConfig`, `BldgType`, `Exterior1st`, `CondCategory` + target `SalePrice`
+## UI/UX Evaluation
 
-**Target:** `SalePrice` (log1p-transformed during training)
+### Strengths
+1. **Modern dark/light theme support** with `prefers-color-scheme` media query
+2. **Responsive grid layout** using `grid-template-columns: repeat(auto-fit, minmax(160px, 1fr))`
+3. **Accessible focus styles** with `var(--focus)` outline
+4. **Clear visual hierarchy** with section labels and help text
+5. **Good color contrast** in both dark and light modes
 
-## Current Performance
+### Areas for Improvement
+1. **Missing aria-live regions** for dynamic content
+2. **No skip navigation** link for screen readers
+3. **Field help text could be more descriptive** for non-technical users
+4. **Form layout** could use better alignment for label-input pairs
+5. **Result section** appears abruptly; could use better transition
 
-| Model | Test MAE | Test RMSE | Test R² |
-|-------|----------|-----------|---------|
-| **Gradient Boosting** | ~$20,302 | ~$31,000 | ~0.87 |
+### Accessibility Review
+- ✅ Focus-visible styles present
+- ✅ Color scheme supports dark/light mode
+- ⚠️ No `aria-label` on form fields (labels present but could be improved)
+- ⚠️ Result region has `aria-live="polite"` but no `role="status"` (actually present on line 565)
+- ⚠️ Reduced motion media query respected
 
-Saved as: `best_model_gradient_boosting.pkl`
+## Performance Analysis
 
-## Issues & Observations
+### Backend Performance
+1. **Training time** - 10+ models with 5-fold CV + GridSearch can be slow; `n_jobs=-1` uses all cores
+2. **Prediction latency** - Single model inference should be <100ms
+3. **Memory usage** - Model + preprocessing info loaded at startup
 
-### 1. **XGBoost/LightGBM Not Installed**
-- `requirements.txt` lists them as optional
-- `train_model.py` has try/except guards
-- But `HAS_XGB = False` and `HAS_LGBM = False`
-- Could improve performance if installed
+### Frontend Performance
+1. **Initial load** - predict.html is ~60KB (styles + script), reasonable
+2. **No code splitting** - all JS bundled in single file
+3. **No image optimization** - no images in current project
+4. **Font loading** - Google Fonts (Space Grotesk, DM Sans) added on every visit
 
-### 2. **`YearsSinceRemod` Uses Fixed Year 2010**
-- Both `train_model.py` line 75 and `api_server.py` line 68 and `predict.html` line 631 use `2010 - YearRemodAdd`
-- Comment says "Max year in training data (not current year) for consistency"
-- This is consistent but potentially outdated if used beyond 2010
+### Performance Bottlenecks
+1. **Training**: GridSearchCV with large parameter grids could take minutes
+2. **API**: Model prediction is fast, but preprocessing adds overhead
+3. **Frontend**: No lazy loading; all event listeners attached on page load
 
-### 3. **No Error Handling for Missing Model Files**
-- `predict.py` exits with error if model not found
-- Could provide better UX
+## Security Review
 
-### 4. **Frontend Validation Could Be Stricter**
-- `predict.html` has numeric range validation
-- But doesn't validate year relationships (build <= remodel) on the frontend alone
-- Form validation JavaScript handles this, but API could provide better error messages
+### Potential Vulnerabilities
+1. **No input sanitization beyond Pydantic** - `PredictionRequest` has Field constraints (ge/le) which is good
+2. **No rate limiting** - FastAPI endpoint open to abuse
+3. **No authentication** - API endpoint publicly accessible
+4. **File exposure** - `app.mount("/static", StaticFiles(directory="."))` serves all files including potentially sensitive ones
+5. **No Helmet equivalent** - FastAPI doesn't set security headers by default
 
-### 5. **`CondCategory` Must Be Provided at Inference**
-- `CondCategory` is binned from `OverallCond` during training
-- But inference requires user to provide it explicitly
-- Could automatically bin it from `OverallCond` to improve UX
+### Security Recommendations
+1. Add rate limiting to `/api/predict`
+2. Consider adding API key authentication for production use
+3. Review static file serving - ensure no `.pkl` or `.env` files accessible
+4. Add security headers via middleware
 
-### 6. **Model Persistence Could Include More Metadata**
-- Only saves `numeric_features`, `categorical_features`, `all_feature_names`, `target_transform`, `best_model`
-- Could add feature importances, training date, CV scores
+## Testing & Documentation
 
-### 7. **No API Documentation/OpenAPI Beyond Basic Pydantic Models**
-- FastAPI generates auto-docs at `/docs`
-- But no formal OpenAPI schema or examples
+### Testing Coverage
+- **No unit tests** visible in repository
+- **No integration tests** for API endpoints
+- **Manual testing** only: `python train_model.py && python predict.py && python api_server.py`
 
-### 8. **No Test Suite**
-- No unit tests for `prepare_input_df()`, `prepare_features()`, or training functions
-- Critical inference functions not tested
+### Documentation Status
+- ✅ CLAUDE.md - project development guidelines
+- ✅ README.md - comprehensive user documentation
+- ✅ API_DOCUMENTATION.md - likely exists (referenced in README)
+- ✅ PROJECT_DOCUMENTATION.md - likely exists
+- ✅ TROUBLESHOOTING.md - likely exists
+- ⚠️ No test files or test coverage reports
 
-### 9. **Data Leakage Potential in `YearsSinceRemod`**
-- Uses fixed `2010` max year across all predictions
-- If project is used in 2025+, this derived feature becomes less meaningful
-- Consider making this configurable or using current year with documentation
-
-### 10. **Frontend Mobile Responsiveness Could Be Tested**
-- CSS uses `clamp()` for responsive typography
-- Form grid layout may need testing on actual mobile devices
-
-## Plugins & Skills to Use
-
-Based on the project analysis, here are the recommended plugins and skills:
-
-### Trusted Plugins (minimal token consumption)
-
-1. **code-review:code-review** - For reviewing any code changes and suggesting improvements at important level and above
-2. **test-writer-fixer:test-writer-fixer** - To write tests after making improvements
-3. **debugger:debugger** - For debugging any issues during implementation
-4. **frontend-developer:frontend-developer** - For frontend/UI improvements to predict.html
-5. **perf:perf-analyzer** - For performance analysis if needed
-
-### Skills (will invoke via /skill)
-
-1. **code-review:code-review** - Review code changes
-2. **test-writer-fixer:test-writer-fixer** - Write tests
-3. **simplify:simplify** - Code simplification suggestions
-
-## Prioritized Improvement Plan
-
-### P0 (Critical - Fix existing bugs, ensure stability)
-
-1. **Add unit tests for inference functions**
-   - Test `prepare_input_df()` in api_server.py
-   - Test `prepare_features()` in predict.html JS
-   - Test CLI prediction flow
-   - **Plugin**: test-writer-fixer:test-writer-fixer
-
-2. **Fix `CondCategory` automatic binning**
-   - Modify `api_server.py` to automatically bin `OverallCond` → `CondCategory` if not provided
-   - Update `predict.html` to optionally auto-compute or provide select
-   - Update `train_model.py` documentation
-   - **Why**: Improves UX - users don't need to know the binning scheme
-
-3. **Add XGBoost/LightGBM support**
-   - Install packages: `pip install xgboost lightgbm`
-   - Verify they work with the project
-   - Could potentially improve performance beyond GB's 0.87 R²
-   - **Plugin**: None needed - straightforward dependency installation
-
-### P1 (Important - Enhance functionality, improve UX)
-
-4. **Make `YearsSinceRemod` configurable**
-   - Allow current year override or use dynamic year
-   - Add parameter to API with backward compatibility
-   - Document the 2010 max year rationale
-   - **Why**: If project is used beyond 2010, derived feature becomes less meaningful
-
-5. **Add API OpenAPI/schematic improvements**
-   - Add response examples to Pydantic models
-   - Add description to all fields
-   - Consider adding rate limiting middleware
-   - **Plugin**: None directly, but could use general-purpose agent
-
-6. **Improve frontend error handling**
-   - Add more descriptive error messages from API
-   - Add loading state improvements
-   - Enhance form validation feedback
-   - **Plugin**: frontend-developer:frontend-developer
-
-### P2 (Nice-to-have - Polish and optimize)
-
-7. **Add feature importance visualization**
-   - Extract and display feature importances from best model
-   - Add to API response or HTML frontend
-   - **Plugin**: None directly
-
-8. **Add model versioning metadata**
-   - Include training date, scikit-learn version, etc. in preprocessing_info.pkl
-   - Add to API response
-   - **Why**: Helps with model lifecycle management
-
-9. **Add CLI argument support for all features**
-   - Enhance `predict.py` to accept all 15 features via CLI args
-   - **Why**: More flexible than interactive input
-   - **Plugin**: None
-
-10. **Document known limitations and edge cases**
-    - Add README sections for common issues
-    - Document the `YearsSinceRemod` 2010 constraint
-    - Document `CondCategory` requirement
-    - **Plugin**: documentation-generator:documentation-generator
-
-## Success Metrics
-
-- [ ] Unit tests pass for all inference code paths
-- [ ] `CondCategory` can be auto-binned from `OverallCond` without errors
-- [ ] XGBoost/LightGBM optionally installable and evaluable
-- [ ] API responds correctly with and without explicit `CondCategory`
-- [ ] Frontend works on mobile and desktop
-- [ ] No regressions in existing model performance ($20,302 MAE)
-
----
+### Testing Recommendations
+1. Add pytest unit tests for `compute_cond_category`, `prepare_input`, `prepare_features`
+2. Add API tests using TestClient for `/api/predict` and `/api/model-info`
+3. Add regression tests for derived feature computation
+4. Add tests for edge cases (boundary values, missing fields)
